@@ -955,9 +955,16 @@ const TIGHT: D3D12_RESOURCE_FLAGS = D3D12_RESOURCE_FLAGS(0x400);
 
 /// Whether `device` places resources with tight alignment
 /// (`D3D12_FEATURE_D3D12_TIGHT_ALIGNMENT`, a tier of 1 or more).
+/// `VICTORY_TIGHT_ALIGNMENT=0` places them at 64 KiB as before #459, on any
+/// tier: on RDNA 4 (tier 1) SQC page faults and device removals (#271) were
+/// seen with it and not in runs without it (few runs, 2026-12-04).
 fn tight(device: &ID3D12Device) -> bool {
     static TIER: std::sync::OnceLock<i32> = std::sync::OnceLock::new();
     *TIER.get_or_init(|| {
+        if std::env::var_os("VICTORY_TIGHT_ALIGNMENT").is_some_and(|v| v == "0") {
+            tracing::info!("pool: tight alignment off (VICTORY_TIGHT_ALIGNMENT=0): 64 KiB placement");
+            return 0;
+        }
         let mut tier = 0i32;
         // SAFETY: the feature's data is one tier, written in place.
         let asked = unsafe {
